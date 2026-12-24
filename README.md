@@ -37,3 +37,7 @@ Antes de operar con dinero real se necesitan pruebas automatizadas, backtesting 
 
 
 Última actualización: pipeline de validación de sintaxis de Node.js 20 añadido en GitHub Actions.
+
+## Terminal de práctica QvaTrade
+
+Abre `/practice.html` en el sitio desplegado para utilizar el terminal de operaciones simuladas. Usa cotizaciones públicas de Bitunix para practicar; las operaciones son virtuales y no se envían órdenes ni se mueve dinero real.
