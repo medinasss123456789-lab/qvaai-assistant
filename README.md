@@ -34,3 +34,6 @@ Abre `http://localhost:3000`.
 Esta versión es **solo análisis**: no inicia sesión en exchanges, no lee cuentas privadas, no crea órdenes y no mueve fondos. Los indicadores y zonas FVG son heurísticos, no una estrategia validada ni una probabilidad de éxito. El desequilibrio del libro de órdenes es una fotografía de los niveles devueltos, no una medida completa de liquidez. No se ha completado backtesting, paper trading, autenticación de usuarios ni despliegue de producción.
 
 Antes de operar con dinero real se necesitan pruebas automatizadas, backtesting con comisiones y deslizamiento, validación fuera de muestra, paper trading, controles de riesgo y revisión de seguridad.
+
+
+Última actualización: pipeline de validación de sintaxis de Node.js 20 añadido en GitHub Actions.
