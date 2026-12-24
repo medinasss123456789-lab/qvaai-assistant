@@ -1,43 +1,17 @@
 import "dotenv/config";
 import express from "express";
-import path from "path";
-import { fileURLToPath } from "url";
-
-const app = express();
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-app.use(express.json({ limit: "1mb" }));
-app.use(express.static(path.join(__dirname, "public")));
-
-app.post("/api/chat", async (req, res) => {
-  try {
-    const apiKey = process.env.OPENAI_API_KEY;
-    if (!apiKey) return res.status(503).json({ error: "Falta configurar OPENAI_API_KEY en el servidor." });
-    const messages = req.body?.messages;
-    if (!Array.isArray(messages) || messages.length === 0 || messages.length > 40) {
-      return res.status(400).json({ error: "Historial de conversación no válido." });
-    }
-    const safeMessages = messages.map(m => ({
-      role: m.role === "assistant" ? "assistant" : "user",
-      content: String(m.content ?? "").slice(0, 12000)
-    }));
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
-        messages: [
-          { role: "system", content: "Eres QvaAI Assistant, un asistente útil, honesto y claro. Responde en el idioma del usuario. No afirmes tener acceso a información privada, a todo el entrenamiento de otros modelos ni a Internet en tiempo real si no tienes una herramienta de búsqueda conectada. Reconoce la incertidumbre y nunca inventes fuentes." },
-          ...safeMessages
-        ]
-      })
-    });
-    const data = await response.json();
-    if (!response.ok) return res.status(response.status).json({ error: data?.error?.message || "El proveedor de IA rechazó la solicitud." });
-    res.json({ reply: data.choices?.[0]?.message?.content || "No se recibió una respuesta." });
-  } catch {
-    res.status(500).json({ error: "No se pudo conectar con el servicio de IA. Inténtalo de nuevo." });
-  }
-});
-
-const port = Number(process.env.PORT || 3000);
-app.listen(port, () => console.log(`QvaAI Assistant listo en http://localhost:${port}`));
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+const app=express(),root=path.dirname(fileURLToPath(import.meta.url));
+app.use(express.json({limit:"1mb"}));app.use(express.static(path.join(root,"public")));
+const base="https://fapi.bitunix.com",allowed=new Set(["1m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]),cache=new Map();
+async function get(path,params={}){const u=new URL(base+path);Object.entries(params).forEach(([k,v])=>u.searchParams.set(k,String(v)));const r=await fetch(u,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error("Error del proveedor de mercado: HTTP "+r.status);const j=await r.json();if(j.code!==0)throw Error(j.msg||"Respuesta inválida");return j.data}
+async function memo(k,fn,ttl=8000){const x=cache.get(k);if(x&&Date.now()-x.t<ttl)return x.v;const v=await fn();cache.set(k,{t:Date.now(),v});return v}
+const avg=(a,p)=>{if(a.length<p)return null;let v=a.slice(0,p).reduce((x,y)=>x+y,0)/p,k=2/(p+1);for(let i=p;i<a.length;i++)v=a[i]*k+v*(1-k);return v};
+function rsi(a){if(a.length<15)return null;let g=0,l=0;for(let i=1;i<=14;i++){let d=a[i]-a[i-1];g+=Math.max(0,d);l+=Math.max(0,-d)}g/=14;l/=14;for(let i=15;i<a.length;i++){let d=a[i]-a[i-1];g=(g*13+Math.max(0,d))/14;l=(l*13+Math.max(0,-d))/14}return l===0?100:100-100/(1+g/l)}
+function analyze(c){const cl=c.map(x=>x.close),hi=c.map(x=>x.high),lo=c.map(x=>x.low),last=cl.at(-1),e20=avg(cl,20),e50=avg(cl,50),e200=avg(cl,200),rv=rsi(cl);let tr=0;for(let i=c.length-14;i<c.length;i++)tr+=Math.max(hi[i]-lo[i],Math.abs(hi[i]-cl[i-1]),Math.abs(lo[i]-cl[i-1]));const high=Math.max(...hi.slice(-21,-1)),low=Math.min(...lo.slice(-21,-1)),up=last>e20&&e20>e50&&(e200===null||last>e200),dn=last<e20&&e20<e50&&(e200===null||last<e200),reasons=[];if(up)reasons.push("Precio y EMA alineados al alza");if(dn)reasons.push("Precio y EMA alineados a la baja");if(rv>=70)reasons.push("RSI elevado: posible sobreextensión");else if(rv<=30)reasons.push("RSI bajo: posible sobreextensión");if(last>high)reasons.push("Ruptura del máximo reciente (BOS alcista)");if(last<low)reasons.push("Ruptura del mínimo reciente (BOS bajista)");return{price:last,ema20:e20,ema50:e50,ema200,rsi:rv,atr:tr/14,priorHigh:high,priorLow:low,direction:up&&!dn?"ALCISTA":dn&&!up?"BAJISTA":"LATERAL / MIXTA",reasons}}
+app.get("/api/health",(_,r)=>r.json({ok:true,service:"QvaAI TRADING",mode:"analysis-only"}));
+app.get("/api/tickers",async(_,r)=>{try{r.json({tickers:await memo("tickers",()=>get("/api/v1/futures/market/tickers"),5000)})}catch(e){r.status(502).json({error:e.message})}});
+app.get("/api/candles",async(q,r)=>{const symbol=String(q.query.symbol||"BTCUSDT").toUpperCase(),interval=String(q.query.interval||"1h");if(!/^[A-Z0-9]{3,24}$/.test(symbol)||!allowed.has(interval))return r.status(400).json({error:"Par o intervalo no válido"});try{const raw=await memo("c:"+symbol+":"+interval,()=>get("/api/v1/futures/market/kline",{symbol,interval,limit:200}));const candles=(raw||[]).map(x=>({time:+x.time,open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.baseVol})).filter(x=>x.time&&Number.isFinite(x.close)).sort((a,b)=>a.time-b.time);if(candles.length<30)throw Error("No hay suficientes velas para analizar");r.json({symbol,interval,candles,analysis:analyze(candles)})}catch(e){r.status(502).json({error:e.message})}});
+app.post("/api/chat",async(q,r)=>{try{if(!process.env.OPENAI_API_KEY)return r.status(503).json({error:"Configura OPENAI_API_KEY en el servidor para activar el chat IA"});const ms=q.body?.messages;if(!Array.isArray(ms)||!ms.length||ms.length>20)return r.status(400).json({error:"Conversación no válida"});const out=await fetch("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",messages:[{role:"system",content:"Eres QvaAI Trading, analista educativo cripto. Explica tendencia, estructura, liquidez, BOS/CHoCH, FVG y riesgo. No inventes datos ni prometas beneficios; las señales son hipótesis."},...ms.map(m=>({role:m.role==="assistant"?"assistant":"user",content:String(m.content||"").slice(0,5000)}))]})});const j=await out.json();if(!out.ok)throw Error(j.error?.message||"Error de IA");r.json({reply:j.choices?.[0]?.message?.content||"Sin respuesta"})}catch(e){r.status(502).json({error:e.message})}});
+app.listen(Number(process.env.PORT||3000),()=>console.log("QvaAI TRADING listo"));
