@@ -1,6 +1,6 @@
 {
   "name": "qvaai-trading",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js"
+    "check": "node --check server.js && node --check worker.js",
+    "test": "node --test"
   },
   "dependencies": {
     "dotenv": "^16.4.7",
