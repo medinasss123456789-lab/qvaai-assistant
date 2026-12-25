@@ -2,26 +2,33 @@
 
 Panel web de análisis técnico de criptomonedas, independiente de Floot.
 
-## Funciones implementadas
-- Datos públicos de futuros Bitunix: velas cerradas, tickers, libro de órdenes y funding rate.
-- Gráfico de velas y selección de pares cripto.
-- Intervalos 15m, 1h, 4h y 1d en la interfaz.
+## Funciones
+- Datos públicos de futuros Bitunix: velas, tickers, libro de órdenes y funding rate.
+- Gráfico de velas y selector dinámico de pares.
 - Indicadores EMA 20/50/200, RSI 14 y ATR 14.
-- Lectura orientativa de tendencia y rupturas de máximos/mínimos recientes.
-- Detección geométrica básica de FVG recientes.
-- Contexto del libro de órdenes: desequilibrio agregado de bids y asks.
+- Lectura orientativa de tendencia, rupturas recientes (BOS) y FVG heurísticos.
+- Contexto de libro de órdenes y funding.
 - Chat contextual opcional mediante OpenAI API.
-- Límite básico de solicitudes del chat para reducir abuso.
+- Terminal de práctica con saldo virtual, sin enviar órdenes ni mover dinero real.
+- Dos modos de servidor: Node.js/Express (local o hosts Node) y Cloudflare Workers.
 
-## Despliegue en Render
-1. Conecta este repositorio a Render como **Web Service**.
-2. Runtime: Node; Build command: `npm install`; Start command: `npm start`.
-3. Añade `OPENAI_API_KEY` como variable secreta de Render para habilitar el chat. `OPENAI_MODEL` es opcional; valor predeterminado `gpt-4.1-mini`.
-4. Despliega y comprueba `/api/health`.
+## Despliegue gratuito en Cloudflare Workers
 
-El panel de mercado no necesita API key de Bitunix porque consulta endpoints públicos. El chat de IA sí requiere una clave de API de OpenAI y puede generar cargos por uso. No pegues claves privadas en el repositorio ni en el chat.
+El repositorio incluye `worker.js`, `wrangler.toml` y un flujo manual de GitHub Actions. Cloudflare Workers ofrece un nivel gratuito anunciado de 100.000 solicitudes al día y un límite de 10 ms de CPU por solicitud; los límites y condiciones pueden cambiar. Consulta [precios oficiales](https://www.cloudflare.com/plans/developer-platform-pricing/).
 
-## Desarrollo local
+### Preparar Cloudflare
+1. Crea una cuenta Cloudflare y comprueba que puedes utilizar Workers desde tu país y para el uso que pretendes darles.
+2. En Cloudflare, crea un API Token con permisos de edición de Workers y copia el Account ID.
+3. En GitHub abre Settings → Secrets and variables → Actions y crea dos secretos del repositorio:
+   - `CLOUDFLARE_API_TOKEN`
+   - `CLOUDFLARE_ACCOUNT_ID`
+4. Abre Actions → **Deploy QvaAI to Cloudflare Workers** → Run workflow.
+5. Cuando termine, abre el dominio `*.workers.dev` asignado por Cloudflare y comprueba `/api/health`.
+6. Para habilitar el chat, configura `OPENAI_API_KEY` como secreto del Worker desde Cloudflare Dashboard → Workers & Pages → qvaai-trading → Settings → Variables and Secrets. `OPENAI_MODEL` tiene el valor predeterminado `gpt-4.1-mini`.
+
+No introduzcas el token de Cloudflare ni la clave OpenAI en archivos del repositorio, el navegador o conversaciones públicas. El despliegue de la web y los datos públicos no necesitan una clave de Bitunix. El chat OpenAI sí puede generar cargos por uso; permanece desactivado si no configuras la clave.
+
+### Alternativa: ejecución local con Node.js
 Requiere Node.js 20 o superior:
 ```bash
 npm install
@@ -30,14 +37,24 @@ npm start
 ``
 Abre `http://localhost:3000`.
 
+## Desarrollo y pruebas
+```bash
+npm run check
+npm test
+``
+GitHub Actions ejecuta estas comprobaciones en cada push y pull request.
+
+## API disponible
+- `GET /api/health`
+- `GET /api/markets`
+- `GET /api/tickers?symbol=BTCUSDT`
+- `GET /api/candles?symbol=BTCUSDT&interval=1h`
+- `GET /api/context?symbol=BTCUSDT`
+- `POST /api/chat`
+
 ## Estado y límites
-Esta versión es **solo análisis**: no inicia sesión en exchanges, no lee cuentas privadas, no crea órdenes y no mueve fondos. Los indicadores y zonas FVG son heurísticos, no una estrategia validada ni una probabilidad de éxito. El desequilibrio del libro de órdenes es una fotografía de los niveles devueltos, no una medida completa de liquidez. No se ha completado backtesting, paper trading, autenticación de usuarios ni despliegue de producción.
+La aplicación está en **modo de análisis y práctica**: no inicia sesión en exchanges, no accede a cuentas privadas, no crea órdenes reales y no mueve fondos. Los indicadores y zonas son heurísticos; no constituyen una estrategia validada ni una probabilidad de éxito. No se ha completado backtesting, validación fuera de muestra ni auditoría de seguridad.
 
-Antes de operar con dinero real se necesitan pruebas automatizadas, backtesting con comisiones y deslizamiento, validación fuera de muestra, paper trading, controles de riesgo y revisión de seguridad.
+El límite del chat por IP en el Worker utiliza memoria temporal del proceso y es una protección básica, no un sistema de rate limiting distribuido. La disponibilidad de Cloudflare y de los servicios externos depende de las condiciones del proveedor y del país. No se garantiza el acceso desde Cuba hasta probarlo y verificar las condiciones legales y contractuales aplicables.
 
-
-Última actualización: pipeline de validación de sintaxis de Node.js 20 añadido en GitHub Actions.
-
-## Terminal de práctica QvaTrade
-
-Abre `/practice.html` en el sitio desplegado para utilizar el terminal de operaciones simuladas. Usa cotizaciones públicas de Bitunix para practicar; las operaciones son virtuales y no se envían órdenes ni se mueve dinero real.
+Antes de considerar trading con dinero real hacen falta pruebas históricas con comisiones y deslizamiento, paper trading, controles de riesgo, revisión de seguridad, asesoramiento legal y autorización de los proveedores correspondientes.
