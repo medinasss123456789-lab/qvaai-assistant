@@ -51,7 +51,8 @@ async function bitunixPrivateRead(env,path,params={}) {
   }
   return payload.data;
 }
-\nfunction ema(values,period) {
+
+function ema(values,period) {
   if(values.length<period)return null;
   const k=2/(period+1);let result=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
   for(let i=period;i<values.length;i++)result=values[i]*k+result*(1-k);
