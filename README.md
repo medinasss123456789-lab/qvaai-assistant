@@ -8,7 +8,7 @@ Panel web de análisis técnico de criptomonedas, independiente de Floot.
 - Indicadores EMA 20/50/200, RSI 14 y ATR 14.
 - Lectura orientativa de tendencia, rupturas recientes (BOS) y FVG heurísticos.
 - Contexto de libro de órdenes y funding.
-- Chat contextual opcional mediante OpenAI API.
+- Asistente contextual local, sin OpenAI ni proveedor externo de IA.
 - Terminal de práctica con saldo virtual, sin enviar órdenes ni mover dinero real.
 - Servidor Node.js/Express, compatible con Railway y ejecución local.
 
@@ -53,12 +53,12 @@ npm test
 - `GET /api/candles?symbol=BTCUSDT&interval=1h`
 - `GET /api/context?symbol=BTCUSDT`
 - `GET /api/bitunix/connection` (verificación privada de solo lectura; requiere secretos)
-- `POST /api/chat`
+- `POST /api/chat` (motor local; no requiere otra API)
 
 ## Estado y límites
 
 La aplicación está en **modo de análisis y práctica**: puede consultar datos públicos y comprobar una conexión privada de Bitunix con permisos de solo lectura; no crea órdenes reales ni mueve fondos. Los indicadores y zonas son heurísticos; no constituyen una estrategia validada ni una probabilidad de éxito. No se ha completado backtesting, validación fuera de muestra ni auditoría de seguridad.
 
-El chat OpenAI permanece desactivado si no configuras la clave. El servicio gratuito de Railway puede dormir, reiniciarse y detenerse si se agotan los créditos mensuales; no es alojamiento 24/7 garantizado. La disponibilidad desde Cuba depende de las condiciones del proveedor y de las restricciones legales aplicables; debe comprobarse desde la cuenta y ubicación de uso.
+El asistente responde mediante reglas locales y datos del mercado; no usa una API de IA externa. El servicio gratuito de Railway puede dormir, reiniciarse y detenerse si se agotan los créditos mensuales; no es alojamiento 24/7 garantizado. La disponibilidad desde Cuba depende de las condiciones del proveedor y de las restricciones legales aplicables; debe comprobarse desde la cuenta y ubicación de uso.
 
 Antes de considerar trading con dinero real hacen falta pruebas históricas con comisiones y deslizamiento, paper trading, controles de riesgo, revisión de seguridad, asesoramiento legal y autorización de los proveedores correspondientes.
