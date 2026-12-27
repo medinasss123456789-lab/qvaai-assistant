@@ -9,6 +9,7 @@ const app=express(), root=path.dirname(fileURLToPath(import.meta.url));
 app.set("trust proxy",1);
 app.use(express.json({limit:"64kb"}));
 const chatLimiter=rateLimit({windowMs:15*60*1000,limit:20,standardHeaders:"draft-7",legacyHeaders:false,message:{error:"Has alcanzado el límite temporal del chat. Inténtalo más tarde."}});
+const privateCheckLimiter=rateLimit({windowMs:15*60*1000,limit:5,standardHeaders:"draft-7",legacyHeaders:false,message:{error:"Límite de verificaciones alcanzado. Espera 15 minutos."}});
 app.use(express.static(path.join(root,"public")));
 const API="https://fapi.bitunix.com";
 const intervals=new Set(["1m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]);
@@ -79,7 +80,7 @@ function analyze(candles) {
   return {price:last,ema20:e20,ema50:e50,ema200,rsi:r,atr,priorHigh,priorLow,bosUp,bosDown,fvgs:fvgs.slice(-5),direction:up&&!down?"ALCISTA":down&&!up?"BAJISTA":"LATERAL / MIXTA",reasons};
 }
 function validSymbol(s){return /^[A-Z0-9]{3,24}$/.test(s);}
-app.get("/api/bitunix/connection",async(_,res)=>{try{const data=await bitunixPrivateRead("/api/v1/futures/position/get_pending_positions",{});const positions=Array.isArray(data)?data:(Array.isArray(data?.list)?data.list:[]);res.json({connected:true,provider:"Bitunix Futures",permission:"read-only",checkedAt:new Date().toISOString(),pendingPositions:positions.length,detail:"Autenticación privada válida. No se han enviado órdenes."});}catch(e){res.status(502).json({connected:false,provider:"Bitunix Futures",checkedAt:new Date().toISOString(),error:e.message,detail:"No se pudo verificar la conexión privada. Revisa los secretos, la lista de IP permitidas y el permiso de lectura."});}});
+app.get("/api/bitunix/connection",privateCheckLimiter,async(_,res)=>{try{await bitunixPrivateRead("/api/v1/futures/position/get_pending_positions",{});res.json({connected:true,provider:"Bitunix Futures",permission:"read-only",checkedAt:new Date().toISOString(),detail:"Autenticación privada válida. No se han enviado órdenes ni se han expuesto datos de cuenta."});}catch(e){res.status(502).json({connected:false,provider:"Bitunix Futures",checkedAt:new Date().toISOString(),error:e.message,detail:"No se pudo verificar la conexión privada. Revisa los secretos, la lista de IP permitidas y el permiso de lectura."});}});
 app.get("/api/health",(_,res)=>res.json({ok:true,service:"QvaAI TRADING",mode:"analysis-only",time:new Date().toISOString()}));
 app.get("/api/markets",async(_,res)=>{try{const data=await cached("markets",()=>api("/api/v1/futures/market/trading_pairs"),60000);res.json({markets:(data||[]).filter(x=>x.symbolStatus==="OPEN").map(x=>({symbol:x.symbol,base:x.base,quote:x.quote,maxLeverage:x.maxLeverage}))});}catch(e){res.status(502).json({error:e.message});}});
 app.get("/api/tickers",async(req,res)=>{try{const symbol=req.query.symbol?String(req.query.symbol).toUpperCase():undefined;if(symbol&&!validSymbol(symbol))return res.status(400).json({error:"Símbolo no válido"});const data=await cached("tickers:"+symbol,()=>api("/api/v1/futures/market/tickers",symbol?{symbols:symbol}:{}),5000);res.json({tickers:data||[]});}catch(e){res.status(502).json({error:e.message});}});
