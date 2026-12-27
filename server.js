@@ -91,11 +91,11 @@ app.post("/api/chat",chatLimiter,(req,res)=>{try{
   if(!Array.isArray(messages)||!messages.length||messages.length>16)return res.status(400).json({error:"Historial de chat no válido"});
   const last=[...messages].reverse().find(m=>m.role==="user");
   const question=String(last?.content||"").slice(0,4000);
-  const match=question.match(/Contexto técnico:\\s*(\\{[\\s\\S]*\\})\\s*$/);
+  const match=question.match(/Contexto técnico:\s*(\{[\s\S]*\})\s*$/);
   let ctx=null;
   if(match){try{ctx=JSON.parse(match[1]);}catch{}}
   const a=ctx?.analysis, c=ctx?.context||{}, ob=c.orderBook||{}, t=c.ticker||{}, f=c.funding||{};
-  const q=question.replace(/\\nContexto técnico:[\\s\\S]*$/,"").toLowerCase();
+  const q=question.replace(/\nContexto técnico:[\s\S]*$/,"").toLowerCase();
   let reply="Puedo analizar el mercado de Bitunix con los datos disponibles. Pregúntame por tendencia, RSI, EMA, BOS, FVG, liquidez o riesgo.";
   if(!a) reply="Todavía no tengo el contexto del gráfico. Espera a que carguen las velas de Bitunix y vuelve a preguntarme. No necesito una conexión de IA externa: el análisis se calcula localmente en este servidor.";
   else {
