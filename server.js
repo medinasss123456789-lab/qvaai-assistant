@@ -2,7 +2,7 @@ import "dotenv/config";
 import express from "express";
 import rateLimit from "express-rate-limit";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath } from "node:url";\nimport { createHash, randomBytes } from "node:crypto";
 
 const app=express(), root=path.dirname(fileURLToPath(import.meta.url));
 app.set("trust proxy",1);
@@ -21,7 +21,21 @@ async function api(path,params={}) {
   if(body.code!==0) throw new Error(body.msg||"Respuesta no válida de Bitunix");
   return body.data;
 }
-async function cached(key,fn,ttl=7000) {
+
+function sha256Hex(value){return createHash("sha256").update(value,"utf8").digest("hex");}
+async function bitunixPrivateRead(path,params={}) {
+  const apiKey=process.env.BITUNIX_API_KEY,secret=process.env.BITUNIX_API_SECRET;
+  if(!apiKey||!secret)throw new Error("Faltan BITUNIX_API_KEY o BITUNIX_API_SECRET en las variables del servidor");
+  const nonce=randomBytes(16).toString("hex"),timestamp=String(Date.now());
+  const query=Object.keys(params).sort().map(k=>k+String(params[k])).join(""),body="";
+  const digest=sha256Hex(nonce+timestamp+apiKey+query+body),sign=sha256Hex(digest+secret);
+  const url=new URL(API+path);for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
+  const response=await fetch(url,{method:"GET",headers:{"api-key":apiKey,nonce,timestamp,sign,"language":"en-US","Content-Type":"application/json"},signal:AbortSignal.timeout(10000)});
+  let payload;try{payload=await response.json();}catch{throw new Error("Bitunix devolvió una respuesta no válida");}
+  if(!response.ok||String(payload?.code)!=="0")throw new Error(String(payload?.msg||"Error de autenticación o permisos")+" (HTTP "+response.status+(payload?.code!==undefined?", código "+payload.code:"")+")");
+  return payload.data;
+}
+\nasync function cached(key,fn,ttl=7000) {
   const item=cache.get(key);
   if(item&&Date.now()-item.time<ttl) return item.value;
   const value=await fn(); cache.set(key,{time:Date.now(),value}); return value;
@@ -63,7 +77,7 @@ function analyze(candles) {
   return {price:last,ema20:e20,ema50:e50,ema200,rsi:r,atr,priorHigh,priorLow,bosUp,bosDown,fvgs:fvgs.slice(-5),direction:up&&!down?"ALCISTA":down&&!up?"BAJISTA":"LATERAL / MIXTA",reasons};
 }
 function validSymbol(s){return /^[A-Z0-9]{3,24}$/.test(s);}
-app.get("/api/health",(_,res)=>res.json({ok:true,service:"QvaAI TRADING",mode:"analysis-only",time:new Date().toISOString()}));
+app.get("/api/bitunix/connection",async(_,res)=>{try{const data=await bitunixPrivateRead("/api/v1/futures/position/get_pending_positions",{});const positions=Array.isArray(data)?data:(Array.isArray(data?.list)?data.list:[]);res.json({connected:true,provider:"Bitunix Futures",permission:"read-only",checkedAt:new Date().toISOString(),pendingPositions:positions.length,detail:"Autenticación privada válida. No se han enviado órdenes."});}catch(e){res.status(502).json({connected:false,provider:"Bitunix Futures",checkedAt:new Date().toISOString(),error:e.message,detail:"No se pudo verificar la conexión privada. Revisa los secretos, la lista de IP permitidas y el permiso de lectura."});}});\napp.get("/api/health",(_,res)=>res.json({ok:true,service:"QvaAI TRADING",mode:"analysis-only",time:new Date().toISOString()}));
 app.get("/api/markets",async(_,res)=>{try{const data=await cached("markets",()=>api("/api/v1/futures/market/trading_pairs"),60000);res.json({markets:(data||[]).filter(x=>x.symbolStatus==="OPEN").map(x=>({symbol:x.symbol,base:x.base,quote:x.quote,maxLeverage:x.maxLeverage}))});}catch(e){res.status(502).json({error:e.message});}});
 app.get("/api/tickers",async(req,res)=>{try{const symbol=req.query.symbol?String(req.query.symbol).toUpperCase():undefined;if(symbol&&!validSymbol(symbol))return res.status(400).json({error:"Símbolo no válido"});const data=await cached("tickers:"+symbol,()=>api("/api/v1/futures/market/tickers",symbol?{symbols:symbol}:{}),5000);res.json({tickers:data||[]});}catch(e){res.status(502).json({error:e.message});}});
 app.get("/api/candles",async(req,res)=>{const symbol=String(req.query.symbol||"BTCUSDT").toUpperCase(),interval=String(req.query.interval||"1h");if(!validSymbol(symbol)||!intervals.has(interval))return res.status(400).json({error:"Par o intervalo no válido"});try{const raw=await cached("candles:"+symbol+":"+interval,()=>api("/api/v1/futures/market/kline",{symbol,interval,limit:200}),7000);const candles=(raw||[]).map(x=>({time:number(x.time),open:number(x.open),high:number(x.high),low:number(x.low),close:number(x.close),volume:number(x.baseVol)})).filter(x=>x.time&&x.open!==null&&x.high!==null&&x.low!==null&&x.close!==null).sort((a,b)=>a.time-b.time);if(candles.length<30)throw new Error("Bitunix devolvió menos de 30 velas válidas");res.json({symbol,interval,candles,analysis:analyze(candles)});}catch(e){res.status(502).json({error:e.message});}});
