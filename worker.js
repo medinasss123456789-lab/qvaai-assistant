@@ -2,6 +2,7 @@ const BITUNIX_API = "https://fapi.bitunix.com";
 const intervals = new Set(["1m","5m","15m","30m","1h","2h","4h","6h","8h","12h","1d","3d","1w","1M"]);
 const cache = new Map();
 const chatWindows = new Map();
+const privateCheckWindows = new Map();
 const json = (data, status=200) => new Response(JSON.stringify(data), {status, headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
 const num = value => { const n=Number(value); return Number.isFinite(n) ? n : null; };
 const validSymbol = value => /^[A-Z0-9]{3,24}$/.test(value);
@@ -94,14 +95,22 @@ function allowedChat(request) {
   if(chatWindows.size>5000)for(const [key,value] of chatWindows)if(now-value.start>=windowMs)chatWindows.delete(key);
   return item.count<=limit;
 }
+function allowedPrivateCheck(request) {
+  const ip=request.headers.get("CF-Connecting-IP") || "unknown", now=Date.now(), windowMs=15*60*1000, limit=5;
+  let item=privateCheckWindows.get(ip);
+  if(!item||now-item.start>=windowMs)item={start:now,count:0};
+  item.count++;privateCheckWindows.set(ip,item);
+  if(privateCheckWindows.size>5000)for(const [key,value] of privateCheckWindows)if(now-value.start>=windowMs)privateCheckWindows.delete(key);
+  return item.count<=limit;
+}
 async function handleApi(request,env) {
   const url=new URL(request.url),path=url.pathname;
 
   if(path==="/api/bitunix/connection"&&request.method==="GET"){
+    if(!allowedPrivateCheck(request))return json({error:"Límite de verificaciones alcanzado. Espera 15 minutos."},429);
     try {
-      const data=await bitunixPrivateRead(env,"/api/v1/futures/position/get_pending_positions",{});
-      const positions=Array.isArray(data)?data:(Array.isArray(data?.list)?data.list:[]);
-      return json({connected:true,provider:"Bitunix Futures",permission:"read-only",checkedAt:new Date().toISOString(),pendingPositions:positions.length,detail:"Autenticación privada válida. No se han enviado órdenes."});
+      await bitunixPrivateRead(env,"/api/v1/futures/position/get_pending_positions",{});
+      return json({connected:true,provider:"Bitunix Futures",permission:"read-only",checkedAt:new Date().toISOString(),detail:"Autenticación privada válida. No se han enviado órdenes ni se han expuesto datos de cuenta."});
     } catch(e) {
       return json({connected:false,provider:"Bitunix Futures",checkedAt:new Date().toISOString(),error:e.message,detail:"No se pudo verificar la conexión privada. Revisa los secretos, la lista de IP permitidas y el permiso de lectura."},502);
     }
