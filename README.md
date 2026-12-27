@@ -26,7 +26,9 @@ El repositorio incluye `worker.js`, `wrangler.toml` y un flujo manual de GitHub 
 5. Cuando termine, abre el dominio `*.workers.dev` asignado por Cloudflare y comprueba `/api/health`.
 6. Para habilitar el chat, configura `OPENAI_API_KEY` como secreto del Worker desde Cloudflare Dashboard → Workers & Pages → qvaai-trading → Settings → Variables and Secrets. `OPENAI_MODEL` tiene el valor predeterminado `gpt-4.1-mini`.
 
-No introduzcas el token de Cloudflare ni la clave OpenAI en archivos del repositorio, el navegador o conversaciones públicas. Para habilitar la comprobación privada de Bitunix, configura `BITUNIX_API_KEY` y `BITUNIX_API_SECRET` como secretos del Worker (Settings → Variables and Secrets → Secrets). Usa una clave Bitunix con permiso de solo lectura y, si activaste lista blanca de IP, permite la IP de salida correspondiente según las opciones documentadas por el proveedor. El endpoint `GET /api/bitunix/connection` consulta únicamente posiciones pendientes; nunca envía órdenes. No configures credenciales en el navegador ni en GitHub.\n\nEl despliegue de la web y los datos públicos no necesitan una clave de Bitunix. El chat OpenAI sí puede generar cargos por uso; permanece desactivado si no configuras la clave.
+No introduzcas el token de Cloudflare ni la clave OpenAI en archivos del repositorio, el navegador o conversaciones públicas. Para habilitar la comprobación privada de Bitunix, configura `BITUNIX_API_KEY` y `BITUNIX_API_SECRET` como secretos del Worker (Settings → Variables and Secrets → Secrets). Usa una clave Bitunix con permiso de solo lectura y, si activaste lista blanca de IP, permite la IP de salida correspondiente según las opciones documentadas por el proveedor. El endpoint `GET /api/bitunix/connection` consulta únicamente posiciones pendientes; nunca envía órdenes. No configures credenciales en el navegador ni en GitHub.
+
+El despliegue de la web y los datos públicos no necesitan una clave de Bitunix. El chat OpenAI sí puede generar cargos por uso; permanece desactivado si no configuras la clave.
 
 ### Alternativa: ejecución local con Node.js
 Requiere Node.js 20 o superior:
@@ -49,11 +51,12 @@ GitHub Actions ejecuta estas comprobaciones en cada push y pull request.
 - `GET /api/markets`
 - `GET /api/tickers?symbol=BTCUSDT`
 - `GET /api/candles?symbol=BTCUSDT&interval=1h`
-- `GET /api/context?symbol=BTCUSDT`\n- `GET /api/bitunix/connection` (verificación privada de solo lectura; requiere secretos)
+- `GET /api/context?symbol=BTCUSDT`
+- `GET /api/bitunix/connection` (verificación privada de solo lectura; requiere secretos)
 - `POST /api/chat`
 
 ## Estado y límites
-La aplicación está en **modo de análisis y práctica**: no inicia sesión en exchanges, no accede a cuentas privadas, no crea órdenes reales y no mueve fondos. Los indicadores y zonas son heurísticos; no constituyen una estrategia validada ni una probabilidad de éxito. No se ha completado backtesting, validación fuera de muestra ni auditoría de seguridad.
+La aplicación está en **modo de análisis y práctica**: puede comprobar una conexión privada de Bitunix con permisos de solo lectura; no crea órdenes reales ni mueve fondos. Los indicadores y zonas son heurísticos; no constituyen una estrategia validada ni una probabilidad de éxito. No se ha completado backtesting, validación fuera de muestra ni auditoría de seguridad.
 
 El límite del chat por IP en el Worker utiliza memoria temporal del proceso y es una protección básica, no un sistema de rate limiting distribuido. La disponibilidad de Cloudflare y de los servicios externos depende de las condiciones del proveedor y del país. No se garantiza el acceso desde Cuba hasta probarlo y verificar las condiciones legales y contractuales aplicables.
 
