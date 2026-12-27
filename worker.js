@@ -22,7 +22,35 @@ async function cached(key, loader, ttl=7000) {
   cache.set(key,{time:Date.now(),value});
   return value;
 }
-function ema(values,period) {
+
+async function sha256Hex(value) {
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+async function bitunixPrivateRead(env,path,params={}) {
+  if(!env.BITUNIX_API_KEY||!env.BITUNIX_API_SECRET) throw new Error("Faltan BITUNIX_API_KEY o BITUNIX_API_SECRET en los secretos del Worker");
+  const nonce = crypto.randomUUID().replaceAll("-","");
+  const timestamp = String(Date.now());
+  const query = Object.keys(params).sort().map(k=>k+String(params[k])).join("");
+  const body = "";
+  const digest = await sha256Hex(nonce+timestamp+env.BITUNIX_API_KEY+query+body);
+  const sign = await sha256Hex(digest+env.BITUNIX_API_SECRET);
+  const url = new URL(BITUNIX_API+path);
+  for(const [k,v] of Object.entries(params)) url.searchParams.set(k,String(v));
+  const response = await fetch(url,{method:"GET",headers:{"api-key":env.BITUNIX_API_KEY,"nonce":nonce,"timestamp":timestamp,"sign":sign,"language":"en-US","Content-Type":"application/json"},signal:AbortSignal.timeout(10000)});
+  let payload;
+  try { payload=await response.json(); } catch { throw new Error("Bitunix devolvió una respuesta no válida"); }
+  if(!response.ok || String(payload?.code)!=="0") {
+    const code=payload?.code;
+    const message=String(payload?.msg||"Error de autenticación o permisos");
+    const err=new Error(message+" (HTTP "+response.status+(code!==undefined?", código "+code:"")+")");
+    err.status=response.status===401||response.status===403?502:502;
+    throw err;
+  }
+  return payload.data;
+}
+\nfunction ema(values,period) {
   if(values.length<period)return null;
   const k=2/(period+1);let result=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
   for(let i=period;i<values.length;i++)result=values[i]*k+result*(1-k);
@@ -68,6 +96,16 @@ function allowedChat(request) {
 }
 async function handleApi(request,env) {
   const url=new URL(request.url),path=url.pathname;
+
+  if(path==="/api/bitunix/connection"&&request.method==="GET"){
+    try {
+      const data=await bitunixPrivateRead(env,"/api/v1/futures/position/get_pending_positions",{});
+      const positions=Array.isArray(data)?data:(Array.isArray(data?.list)?data.list:[]);
+      return json({connected:true,provider:"Bitunix Futures",permission:"read-only",checkedAt:new Date().toISOString(),pendingPositions:positions.length,detail:"Autenticación privada válida. No se han enviado órdenes."});
+    } catch(e) {
+      return json({connected:false,provider:"Bitunix Futures",checkedAt:new Date().toISOString(),error:e.message,detail:"No se pudo verificar la conexión privada. Revisa los secretos, la lista de IP permitidas y el permiso de lectura."},502);
+    }
+  }
   if(path==="/api/health"&&request.method==="GET")return json({ok:true,service:"QvaAI TRADING",mode:"analysis-only",runtime:"cloudflare-workers",time:new Date().toISOString()});
   if(path==="/api/markets"&&request.method==="GET"){
     try{const data=await cached("markets",()=>bitunix("/api/v1/futures/market/trading_pairs"),60000);return json({markets:(data||[]).filter(x=>x.symbolStatus==="OPEN").map(x=>({symbol:x.symbol,base:x.base,quote:x.quote,maxLeverage:x.maxLeverage}))});}
