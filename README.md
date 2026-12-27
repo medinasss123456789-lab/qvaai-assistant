@@ -26,7 +26,7 @@ El repositorio incluye `worker.js`, `wrangler.toml` y un flujo manual de GitHub 
 5. Cuando termine, abre el dominio `*.workers.dev` asignado por Cloudflare y comprueba `/api/health`.
 6. Para habilitar el chat, configura `OPENAI_API_KEY` como secreto del Worker desde Cloudflare Dashboard → Workers & Pages → qvaai-trading → Settings → Variables and Secrets. `OPENAI_MODEL` tiene el valor predeterminado `gpt-4.1-mini`.
 
-No introduzcas el token de Cloudflare ni la clave OpenAI en archivos del repositorio, el navegador o conversaciones públicas. El despliegue de la web y los datos públicos no necesitan una clave de Bitunix. El chat OpenAI sí puede generar cargos por uso; permanece desactivado si no configuras la clave.
+No introduzcas el token de Cloudflare ni la clave OpenAI en archivos del repositorio, el navegador o conversaciones públicas. Para habilitar la comprobación privada de Bitunix, configura `BITUNIX_API_KEY` y `BITUNIX_API_SECRET` como secretos del Worker (Settings → Variables and Secrets → Secrets). Usa una clave Bitunix con permiso de solo lectura y, si activaste lista blanca de IP, permite la IP de salida correspondiente según las opciones documentadas por el proveedor. El endpoint `GET /api/bitunix/connection` consulta únicamente posiciones pendientes; nunca envía órdenes. No configures credenciales en el navegador ni en GitHub.\n\nEl despliegue de la web y los datos públicos no necesitan una clave de Bitunix. El chat OpenAI sí puede generar cargos por uso; permanece desactivado si no configuras la clave.
 
 ### Alternativa: ejecución local con Node.js
 Requiere Node.js 20 o superior:
@@ -49,7 +49,7 @@ GitHub Actions ejecuta estas comprobaciones en cada push y pull request.
 - `GET /api/markets`
 - `GET /api/tickers?symbol=BTCUSDT`
 - `GET /api/candles?symbol=BTCUSDT&interval=1h`
-- `GET /api/context?symbol=BTCUSDT`
+- `GET /api/context?symbol=BTCUSDT`\n- `GET /api/bitunix/connection` (verificación privada de solo lectura; requiere secretos)
 - `POST /api/chat`
 
 ## Estado y límites
